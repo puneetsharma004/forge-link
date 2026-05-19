@@ -1,114 +1,119 @@
 "use client"
 
-import {
-    InputGroup,
-    InputGroupAddon,
-    InputGroupButton,
-    InputGroupInput,
-} from "@/components/ui/input-group"
-import { Link, ClipboardList, X } from "lucide-react"
-import {useRef, useState} from "react";
+import { useRef, useState, useCallback, useMemo } from "react";
 import { toast } from "sonner"
-export const PasteBox = () => {
-    const inputRef = useRef(null);
-    let [inputText, setInputText] = useState("")
-    let url = null
-    let hostname =  ""
-    let articleName = ""
-    let newUrl = ``
-    //add configuraton that it checks whether the url is of medium.com or not in the expresion
-    let expression = /^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$/
-    const re = new RegExp(expression);
-    let result = re.test(inputText)
+import useUrlStore from "@/store/urlStore";
+const URL_REGEX = /^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$/
 
-    if(result){
-        try{
-            url = new URL(inputText)
-            hostname =  url.hostname.split(".")[0]
-            articleName = url.pathname.split("/")[1]
-            //for mobile
-            // newUrl = `https://freedium-mirror.cfd/https://medium.com/@${hostname}/${articleName}`
-            //for desktop
-            newUrl = `https://freedium-mirror.cfd/${url.href}`
-        }
-        catch (err){
-            console.error(err)
-            toast.error("result error")
 
-        }
-    } else {
-        toast.error("invalid URL")
-    }
 
-    let handlePaste = async ()=>{
-        let text = await navigator.clipboard.readText()
-        try{
-            if(text !== ""){
-                inputRef.current.value = text
-                setInputText(text)
-            } else {
-                toast.error("Failed to read clipboard contents")
-            }
+const buildRedirectUrl = (rawUrl, setRedirectUrl) => {
+    const parsed = new URL(rawUrl)
+    const hostname = parsed.hostname.split(".")[0]
 
-        } catch (error) {
-            console.log('Failed to read clipboard contents: ')
+    let finalUrl;
+    finalUrl = hostname === "medium"
+        ? `https://freedium-mirror.cfd/${parsed.href}`
+        : `https://freedium-mirror.cfd/https://medium.com/@${hostname}${parsed.pathname}`;
 
-        }
-    }
+    setRedirectUrl(finalUrl);
 
-    let handleTyping = (e) =>{
-        setInputText(e.target.value)
-        console.log(inputText)
-
-    }
-
-    //here we do not need else because we are only showiong the button when there is a text in the input
-    let handleClear = () =>{
-        if(inputRef.current && inputRef.current.value){
-            inputRef.current.value = "";
-            setInputText("")
-        }
-    }
-
-    let handleGo =()=>{
-        window.open(newUrl)
-        console.log(newUrl)
-        console.log(hostname)
-        console.log(url)
-        console.log(articleName)
-    }
-
-    return (
-        <>
-            <section>
-                <div className="grid w-full max-w-xl gap-6">
-                    <InputGroup>
-                        <InputGroupInput ref={inputRef} onChange={(e)=>handleTyping(e)} placeholder="Paste your Medium URL here ..." />
-                        <InputGroupAddon align="inline-start">
-                            <Link className="text-muted-foreground" />
-                        </InputGroupAddon>
-
-                        <InputGroupAddon align="inline-end">
-                            {inputText && <InputGroupButton onClick={handleClear} variant="secondary"   > <X /></InputGroupButton> }
-
-                        </InputGroupAddon>
-
-                        <InputGroupAddon align="inline-end">
-                            <InputGroupButton onClick={handlePaste} variant="secondary"   > <ClipboardList />Paste</InputGroupButton>
-                        </InputGroupAddon>
-                        {
-                            result ?
-                        <InputGroupAddon align="inline-end">
-                        <InputGroupButton onClick={handleGo} variant="secondary"   > <ClipboardList />Redirect</InputGroupButton>
-                        </InputGroupAddon>
-                                : <></>
-                        }
-                    </InputGroup>
-                </div>
-            </section>
-        </>
-    )
+    return finalUrl
 }
 
 
 
+export const PasteBox = () => {
+    const setRedirectUrl = useUrlStore(
+        (state) => state.setRedirectUrl
+    );
+    const inputRef = useRef(null);
+    let [inputText, setInputText] = useState("")
+
+    const { isValidUrl, redirectUrl } = useMemo(() => {
+        if (!URL_REGEX.test(inputText)) {
+            return { isValidUrl: false, redirectUrl: null }
+        }
+        try {
+            return { isValidUrl: true, redirectUrl: buildRedirectUrl(inputText, setRedirectUrl) }
+        } catch {
+            return { isValidUrl: false, redirectUrl: null }
+        }
+    }, [inputText])
+
+    let handlePaste = useCallback(async () => {
+        try {
+            const text = await navigator.clipboard.readText()
+            if (text) {
+                if (inputRef.current) {
+                    inputRef.current.value = text
+                }
+                setInputText(text)
+            } else {
+                toast.error("Clipboard is empty")
+            }
+        } catch (error) {
+            console.log('Failed to read clipboard. Check browser permissions.')
+            toast.error("Failed to read clipboard")
+        }
+    }, [])
+
+    const handleClear = useCallback(() => {
+        setInputText("")
+    }, [])
+
+    const handleGo = useCallback(() => {
+        if (redirectUrl) {
+            window.open(redirectUrl, "_blank", "noopener,noreferrer")
+        }
+    }, [redirectUrl])
+
+    return (
+        <section className="mb-lg w-full">
+            <div className="relative group custom-focus bg-surface-container-lowest border border-outline-variant rounded-lg p-xs transition-all duration-200">
+                <div className="flex items-center">
+                    <span className="material-symbols-outlined text-outline-variant ml-md">link</span>
+                    <input 
+                        ref={inputRef}
+                        className="w-full bg-transparent border-none outline-none focus:ring-0 text-on-surface placeholder:text-outline-variant font-body-md py-md px-md" 
+                        placeholder="https://medium.com/..." 
+                        type="text"
+                        value={inputText}
+                        onChange={(e) => setInputText(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && isValidUrl) {
+                                handleGo();
+                            }
+                        }}
+                    />
+                    
+                    {inputText && (
+                        <button 
+                            onClick={handleClear}
+                            className="mr-2 text-outline-variant hover:text-on-surface transition-colors p-2 flex items-center justify-center rounded-full"
+                            title="Clear"
+                        >
+                            <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>close</span>
+                        </button>
+                    )}
+                    
+                    {isValidUrl ? (
+                        <button 
+                            onClick={handleGo}
+                            className="mr-xs bg-primary hover:brightness-110 text-on-primary font-label-md text-label-md px-lg py-sm rounded border border-primary transition-all active:scale-95 shadow-lg whitespace-nowrap"
+                        >
+                            REDIRECT
+                        </button>
+                    ) : (
+                        <button 
+                            onClick={handlePaste}
+                            className="mr-xs bg-surface-container-high hover:bg-surface-variant text-on-surface font-label-md text-label-md px-lg py-sm rounded border border-outline-variant transition-all active:scale-95 whitespace-nowrap"
+                        >
+                            PASTE
+                        </button>
+                    )}
+                </div>
+            </div>
+        </section>
+    )
+}

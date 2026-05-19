@@ -1,27 +1,34 @@
-import { Inter } from "next/font/google";
+import { Geist, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner"
 
-const InterSans = Inter({
-  variable: "--font-inter",
+const geistFont = Geist({
+  variable: "--font-geist",
   subsets: ["latin"],
 });
 
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+});
 
 export const metadata = {
-  title: "Forge Link",
-  description: "Created by Puneet Sharma",
+  title: "LinkForge | Dashboard",
+  description: "Transform long URLs into powerful, trackable assets in seconds.",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      className={`${InterSans.variable} h-full antialiased`}
+      className={`${geistFont.variable} ${jetbrainsMono.variable} dark antialiased`}
     >
-      <body className="min-h-full flex flex-col">
-      <Toaster />
-      {children}
+      <head>
+        <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+      </head>
+      <body className="min-h-screen flex flex-col bg-background text-foreground">
+        <Toaster />
+        {children}
       </body>
     </html>
   );
